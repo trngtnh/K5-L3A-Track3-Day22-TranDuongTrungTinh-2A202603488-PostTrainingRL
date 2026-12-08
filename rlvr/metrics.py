@@ -1,5 +1,22 @@
 """Pass-at-k and paired, family-stratified intervals."""
 
+from collections import defaultdict
+from decimal import Decimal
+import math
+import random
+
+
+def _is_valid_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_finite_number(value) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+
+
+def _is_nonempty_str(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
 
 def pass_at_k(n: int, c: int, k: int) -> float:
     """Trả ước lượng pass@k, xem slide 89–90.
@@ -9,11 +26,13 @@ def pass_at_k(n: int, c: int, k: int) -> float:
     không hoàn lại trong n mẫu có c đúng, xác suất đó bằng 0 khi n-c < k.
     Trả float. Ví dụ n=4, c=2, k=2 cho 5/6.
     """
-    # Pseudo-code
-    # 1. Kiểm tra miền -> ValueError.
-    # 2. Nếu n - c < k: return 1.0
-    # 3. return 1 - C(n - c, k) / C(n, k)      (math.comb)
-    raise NotImplementedError("TODO CP4: pass_at_k")
+    if not (_is_valid_int(n) and _is_valid_int(c) and _is_valid_int(k)):
+        raise ValueError("n, c và k phải là int.")
+    if n < 1 or not (1 <= k <= n) or not (0 <= c <= n):
+        raise ValueError("n, c và k ngoài miền hợp lệ.")
+    if n - c < k:
+        return 1.0
+    return float(1.0 - math.comb(n - c, k) / math.comb(n, k))
 
 
 def paired_bootstrap(a: dict[str, float], b: dict[str, float], families: dict[str, str],
@@ -33,15 +52,49 @@ def paired_bootstrap(a: dict[str, float], b: dict[str, float], families: dict[st
     2000 vòng, chỉ số là 49 và 1949. Nếu mọi delta là 0.25, cả ba số
     trả về đều bằng 0.25, kể cả họ một phần tử.
     """
-    # Pseudo-code
-    # 1. Kiểm tra ba dict cùng tập id, iters, seed -> ValueError.
-    # 2. delta[id] = a[id] - b[id]; gom delta theo family (family và id đều sắp tăng).
-    # 3. rng = random.Random(seed)
-    # 4. Lặp iters vòng: trong mỗi family có m id, rút m lần rng.randrange(m)
-    #    (có hoàn lại); trung bình mọi delta đã rút -> một giá trị của vòng.
-    # 5. Sắp các giá trị vòng; lo, hi = phần tử thứ ceil(p * iters) - 1, p = 0.025 và 0.975.
-    # 6. return (trung bình delta gốc, lo, hi)
-    raise NotImplementedError("TODO CP4: paired_bootstrap")
+    if not (isinstance(a, dict) and isinstance(b, dict) and isinstance(families, dict)):
+        raise ValueError("a, b và families phải là dict.")
+    if not a or a.keys() != b.keys() or a.keys() != families.keys():
+        raise ValueError("a, b và families phải khác rỗng và có cùng tập ID.")
+    if not _is_valid_int(iters) or iters <= 0:
+        raise ValueError("iters phải là int dương.")
+    if not _is_valid_int(seed):
+        raise ValueError("seed phải là int.")
+
+    by_family = defaultdict(list)
+    all_deltas = []
+    for task_id in sorted(a.keys()):
+        if not _is_nonempty_str(task_id):
+            raise ValueError("ID phải là str khác rỗng.")
+        val_a = a[task_id]
+        val_b = b[task_id]
+        family = families[task_id]
+        if not _is_finite_number(val_a) or not _is_finite_number(val_b):
+            raise ValueError("Giá trị trong a và b phải là số hữu hạn.")
+        if not _is_nonempty_str(family):
+            raise ValueError("Tên họ phải là str khác rỗng.")
+        delta = float(val_a) - float(val_b)
+        by_family[family].append(delta)
+        all_deltas.append(delta)
+
+    sorted_families = [by_family[family] for family in sorted(by_family)]
+    n_total = len(all_deltas)
+    point_estimate = float(math.fsum(all_deltas) / n_total)
+
+    rng = random.Random(seed)
+    boot_means = []
+    for _ in range(iters):
+        drawn = []
+        for fam_deltas in sorted_families:
+            m = len(fam_deltas)
+            for _ in range(m):
+                drawn.append(fam_deltas[rng.randrange(m)])
+        boot_means.append(float(math.fsum(drawn) / n_total))
+
+    boot_means.sort()
+    lo_idx = max(0, min(iters - 1, math.ceil(Decimal("0.025") * iters) - 1))
+    hi_idx = max(0, min(iters - 1, math.ceil(Decimal("0.975") * iters) - 1))
+    return (point_estimate, float(boot_means[lo_idx]), float(boot_means[hi_idx]))
 
 
 def summarize(rows: list[dict], k_list=(1, 4)) -> dict:
@@ -61,11 +114,84 @@ def summarize(rows: list[dict], k_list=(1, 4)) -> dict:
     Không làm tròn. Ví dụ bốn mẫu thường, hai correct, một greedy đúng
     có pass_at_1=0.5, pass_at_4=1.0 và greedy_accuracy=1.0.
     """
-    # Pseudo-code
-    # 1. Kiểm tra schema và miền -> ValueError. rows rỗng -> {}.
-    # 2. Gom rows theo checkpoint. Với mỗi checkpoint (và với mỗi family trong by_family):
-    #        pass_at_k: với mỗi id, n = số mẫu thường (greedy=False), c = số đúng;
-    #                   trung bình pass_at_k(n, c, k) trên các id
-    #        greedy_accuracy: trung bình correct trên các dòng greedy
-    #        format_rate, truncation_rate, mean_length: trung bình trên mọi dòng
-    raise NotImplementedError("TODO CP4: summarize")
+    if not isinstance(k_list, (tuple, list)):
+        raise ValueError("k_list phải là tuple hoặc list.")
+    for k in k_list:
+        if not _is_valid_int(k) or k <= 0:
+            raise ValueError("Mỗi giá trị trong k_list phải là int dương.")
+    if len(set(k_list)) != len(k_list):
+        raise ValueError("k_list không được chứa giá trị trùng lặp.")
+    if not isinstance(rows, list):
+        raise ValueError("rows phải là list.")
+    if not rows:
+        return {}
+
+    grouped = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Mỗi dòng phải là dict.")
+        checkpoint = row.get("checkpoint")
+        family = row.get("family")
+        task_id = row.get("id")
+        sample_idx = row.get("sample_idx")
+        greedy = row.get("greedy")
+        formatted = row.get("formatted")
+        truncated = row.get("truncated")
+        correct = row.get("correct")
+        length = row.get("length")
+        if not (_is_nonempty_str(checkpoint) and _is_nonempty_str(family) and _is_nonempty_str(task_id)):
+            raise ValueError("checkpoint, family và id phải là str khác rỗng.")
+        if not _is_valid_int(sample_idx) or sample_idx < 0:
+            raise ValueError("sample_idx phải là int không âm.")
+        if type(greedy) is not bool or type(formatted) is not bool or type(truncated) is not bool:
+            raise ValueError("greedy, formatted và truncated phải là bool.")
+        if type(correct) is not int or correct not in (0, 1):
+            raise ValueError("correct phải là int 0 hoặc 1.")
+        if not _is_valid_int(length) or length < 0:
+            raise ValueError("length phải là int không âm.")
+        grouped[checkpoint][task_id].append(row)
+
+    max_k = max(k_list) if k_list else 0
+    for checkpoint, by_id in grouped.items():
+        for task_id, task_rows in by_id.items():
+            if len({r["family"] for r in task_rows}) != 1:
+                raise ValueError(f"Cặp {(checkpoint, task_id)} phải thuộc một họ duy nhất.")
+            sample_indices = [r["sample_idx"] for r in task_rows]
+            if len(set(sample_indices)) != len(sample_indices):
+                raise ValueError(f"Trùng sample_idx trong {(checkpoint, task_id)}.")
+            greedy_count = sum(1 for r in task_rows if r["greedy"])
+            sampled_count = len(task_rows) - greedy_count
+            if greedy_count != 1 or sampled_count < 1 or sampled_count < max_k:
+                raise ValueError(f"Cặp {(checkpoint, task_id)} không đủ mẫu thường hoặc thiếu/dư greedy.")
+
+    def compute_bucket(task_groups: list[list[dict]]) -> dict:
+        all_rows = [r for grp in task_groups for r in grp]
+        greedy_rows = [r for r in all_rows if r["greedy"]]
+        metrics = {}
+        for k in k_list:
+            per_task = []
+            for grp in task_groups:
+                sampled = [r for r in grp if not r["greedy"]]
+                c = sum(r["correct"] for r in sampled)
+                per_task.append(pass_at_k(len(sampled), c, k))
+            metrics[f"pass_at_{k}"] = float(math.fsum(per_task) / len(per_task))
+        metrics["greedy_accuracy"] = float(math.fsum(r["correct"] for r in greedy_rows) / len(greedy_rows))
+        metrics["format_rate"] = float(math.fsum(1.0 if r["formatted"] else 0.0 for r in all_rows) / len(all_rows))
+        metrics["truncation_rate"] = float(math.fsum(1.0 if r["truncated"] else 0.0 for r in all_rows) / len(all_rows))
+        metrics["mean_length"] = float(math.fsum(r["length"] for r in all_rows) / len(all_rows))
+        return metrics
+
+    result = {}
+    for checkpoint in sorted(grouped):
+        by_id = grouped[checkpoint]
+        all_tasks = list(by_id.values())
+        by_family = defaultdict(list)
+        for task_rows in all_tasks:
+            by_family[task_rows[0]["family"]].append(task_rows)
+        summary = compute_bucket(all_tasks)
+        summary["by_family"] = {
+            family: compute_bucket(by_family[family])
+            for family in sorted(by_family)
+        }
+        result[checkpoint] = summary
+    return result
